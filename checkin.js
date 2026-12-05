@@ -1,4 +1,4 @@
-import { loadFaces, faceOf, faceCount, callName, isPapa } from './faces.js?v=11270520';
+import { loadFaces, faceOf, faceCount, callName, isPapa } from './faces.js?v=12051300';
 // ลงเวลาทำงานที่น้องมีไฟด้วยการสแกนใบหน้า — บันทึกเข้าระบบลงเวลาเดิม (pea-checkin) ตัวเดียวกับใน LINE
 // ใบหน้า: ประมวลผลในเครื่อง เก็บแค่ตัวเลขจดจำหน้า (ไม่เก็บรูป) ที่ "น้องไฟเรียนรู้" · ใช้เฉพาะลงเวลา · ลงทะเบียนเมื่อเจ้าตัวยินยอม
 const CHECKIN_API = 'https://script.google.com/macros/s/AKfycbxY0vjjr3MAl6e_OSTTbubrK-cVTrsx3o38xQGLJkJMro8rS8H-LaWl2J3oeE_I31FR/exec';
@@ -247,14 +247,32 @@ function confirmPerson(e, selfie, how, force) {
   screen('ยืนยันตัวตน', ...nodes, go, row2);
   X.speak(callName(e.name) + ' ใช่ไหมคะ กดยืนยัน' + label + 'ได้เลยค่ะ');
 }
+async function savedTime(e, action) {
+  const d = bkk().toISOString().slice(0, 10);
+  for (let i = 0; i < 3; i++) {
+    const a = await ckGet({ action: 'getAttendanceByDate', dateStr: d }, 20000);
+    const r = Array.isArray(a) ? a.find((x) => String(x.empId) === String(e.id) || nm(x.name) === nm(e.name)) : null;
+    const t = r && (action === 'checkin' ? r.checkIn : r.checkOut);
+    if (t) return String(t);
+    if (i < 2) await new Promise((ok) => setTimeout(ok, 4000));
+  }
+  return '';
+}
 async function submit(e, action, selfie, how, shift) {
   const my = ++run;
   screen('กำลังบันทึก', el('div', 'ck-wait', 'กำลังบันทึกเข้าระบบลงเวลา…'));
   const p = { action, empId: e.id, lat: OFFICE.lat, lng: OFFICE.lng, accuracy: 5, lineUID: '', note: 'ลงเวลาที่น้องมีไฟ · ' + how };
   if (action === 'checkin' && shift) p.selectedShift = shift;
   // ระบบลงเวลาเดิมไม่มีช่องเก็บรูป → ส่งแบบเดียวกับแอป LINE (ไม่แนบรูป) · รูปใช้แค่โชว์ยืนยันบนจอ
-  const res = await ckGet(p);
+  let res = await ckGet(p, 45000);
   if (my !== run) return;
+  // ระบบตอบช้า/หลุดแต่บันทึกไปแล้ว (งาน #33) → ตรวจในบันทึกวันนี้ก่อนบอกว่าไม่สำเร็จ
+  if (!res || !res.success) {
+    screen('กำลังตรวจสอบ', el('div', 'ck-wait', 'ระบบตอบช้า กำลังตรวจว่าบันทึกเข้าไปแล้วหรือยัง…'));
+    const t = await savedTime(e, action);
+    if (my !== run) return;
+    if (t) res = { success: true, time: t };
+  }
   if (!res || !res.success) {
     screen('บันทึกไม่สำเร็จ', el('div', 'ck-err', (res && res.message) || 'ระบบลงเวลาไม่ตอบ'), el('div', 'ck-sub', 'ลองใหม่อีกครั้ง หรือใช้ LINE ลงเวลาค่ะ'), btn('🔄 ลองใหม่', 'big', () => submit(e, action, selfie, how, shift)), btn('ปิด', 'ghost', closeCheckin));
     X.speak('บันทึกไม่สำเร็จค่ะ'); return;
