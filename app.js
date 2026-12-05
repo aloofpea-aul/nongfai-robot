@@ -1,20 +1,20 @@
 // น้องมีไฟ — แอปหลัก: ฟังเสียงไทย → ถาม Gemini (สตรีม) → พูดตอบทีละประโยค + แสดงบนจอ
-import { Mascot } from './mascot.js?v=12051300';
-import { WavRecorder } from './recorder.js?v=12051300';
-import { TOOL_DECLS, runTool, bkkNow, loadDetail, glossary, hooks } from './tools.js?v=12051300';
-import { startPresence, stopPresence, presenceOn, someoneHere, setPresenceRate, status as camStatus } from './presence.js?v=12051300';
-import { startWatch, TOPICS, topicOn, alertLog, clearAlertLog } from './watch.js?v=12051300';
-import { kpiCard } from './kpicard.js?v=12051300';
-import { wxCard, tmdCard } from './wxlevel.js?v=12051300';
-import { loadFaces, setPapa, papaName, isPapa } from './faces.js?v=12051300';
-import { SYS } from './systems.js?v=12051300';
-import { initEnglish, englishCoach, englishCompare, closeEnglish } from './english.js?v=12051300';
-import { initCheckin, openCheckin } from './checkin.js?v=12051300';
-import { initVehicle, openVehicle } from './vehicle.js?v=12051300';
-import { initLearn, learnStats, applyCorrections, glossaryExtra, addCorrection, findVerified, examplesText, sendFeedback, STATIC_TOOLS } from './learn.js?v=12051300';
+import { Mascot } from './mascot.js?v=12051330';
+import { WavRecorder } from './recorder.js?v=12051330';
+import { TOOL_DECLS, runTool, bkkNow, loadDetail, glossary, hooks } from './tools.js?v=12051330';
+import { startPresence, stopPresence, presenceOn, someoneHere, setPresenceRate, status as camStatus } from './presence.js?v=12051330';
+import { startWatch, TOPICS, topicOn, alertLog, clearAlertLog } from './watch.js?v=12051330';
+import { kpiCard } from './kpicard.js?v=12051330';
+import { wxCard, tmdCard } from './wxlevel.js?v=12051330';
+import { loadFaces, setPapa, papaName, isPapa } from './faces.js?v=12051330';
+import { SYS } from './systems.js?v=12051330';
+import { initEnglish, englishCoach, englishCompare, closeEnglish } from './english.js?v=12051330';
+import { initCheckin, openCheckin } from './checkin.js?v=12051330';
+import { initVehicle, openVehicle } from './vehicle.js?v=12051330';
+import { initLearn, learnStats, applyCorrections, glossaryExtra, addCorrection, findVerified, examplesText, sendFeedback, STATIC_TOOLS } from './learn.js?v=12051330';
 
 const $ = (id) => document.getElementById(id);
-export const VERSION = '12051300';
+export const VERSION = '12051330';
 // อัปเดตตัวเอง: ถ้าบนเว็บมีเวอร์ชันใหม่กว่า ให้โหลดหน้าใหม่ทันที (กันไอโฟนจำไฟล์เก่า)
 fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((j) => {
   if (j.v && j.v !== VERSION && !sessionStorage.getItem('nf.reload.' + j.v)) {

@@ -1,10 +1,11 @@
-import { loadFaces, faceOf, faceCount, callName, isPapa } from './faces.js?v=12051300';
+import { loadFaces, faceOf, faceCount, callName, isPapa } from './faces.js?v=12051330';
 // ลงเวลาทำงานที่น้องมีไฟด้วยการสแกนใบหน้า — บันทึกเข้าระบบลงเวลาเดิม (pea-checkin) ตัวเดียวกับใน LINE
 // ใบหน้า: ประมวลผลในเครื่อง เก็บแค่ตัวเลขจดจำหน้า (ไม่เก็บรูป) ที่ "น้องไฟเรียนรู้" · ใช้เฉพาะลงเวลา · ลงทะเบียนเมื่อเจ้าตัวยินยอม
 const CHECKIN_API = 'https://script.google.com/macros/s/AKfycbxY0vjjr3MAl6e_OSTTbubrK-cVTrsx3o38xQGLJkJMro8rS8H-LaWl2J3oeE_I31FR/exec';
 const OFFICE = { lat: 8.364947335802357, lng: 98.74931073756771 }; // จุดเดียวกับระบบลงเวลาเดิม (น้องมีไฟตั้งอยู่ในสำนักงาน)
 const FA = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/';
-const MATCH = 0.5;          // ระยะห่างของหน้าที่ถือว่าเป็นคนเดียวกัน (ยิ่งน้อยยิ่งเข้ม)
+const MATCH = 0.55;         // ระยะห่างของหน้าที่ถือว่าเป็นคนเดียวกัน (ยิ่งน้อยยิ่งเข้ม) · ต้องห่างจากคนที่ใกล้รองลงมาอย่างน้อย GAP
+const GAP = 0.04;
 const SCAN_MS = 15000;
 
 let X = null;               // ตัวช่วยจากแอป: cfg, speak, toast, pausePresence, resumePresence, learn
@@ -131,34 +132,41 @@ const ear = (p) => (Math.hypot(p[1].x - p[5].x, p[1].y - p[5].y) + Math.hypot(p[
 function bestMatch(desc) {
   let best = null, second = 9;
   for (const f of faces) { const d = Math.min(...f.d.map((x) => dist(x, desc))); if (!best || d < best.d) { if (best) second = Math.min(second, best.d); best = { id: f.id, name: f.name, d }; } else second = Math.min(second, d); }
-  return best && best.d < MATCH ? { ...best, gap: second - best.d } : null;
+  return best && best.d < MATCH && second - best.d >= GAP ? { ...best, gap: second - best.d } : null;
 }
+let miss = 0;
 async function detect() {
   const v = $('ckVideo');
-  return fa.detectSingleFace(v, new fa.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 })).withFaceLandmarks().withFaceDescriptor();
+  // หาไม่เจอติดกัน → ขยายภาพที่ใช้หา (หน้าไกล/แสงน้อยเจอง่ายขึ้น) แล้วสลับกลับ
+  const big = miss >= 3;
+  const r = await fa.detectSingleFace(v, new fa.TinyFaceDetectorOptions({ inputSize: big ? 512 : 320, scoreThreshold: big ? 0.3 : 0.4 })).withFaceLandmarks().withFaceDescriptor();
+  miss = r ? 0 : miss + 1; if (miss > 6) miss = 0;
+  return r;
 }
 async function scan() {
   if (!faces.length) { X.toast('ยังไม่มีใครลงทะเบียนใบหน้า — กด "ลงทะเบียนใบหน้า" ก่อนค่ะ', 5000); return; }
   const my = ++run;
   camScreen(purpose ? purpose.title : 'สแกนหน้าลงเวลา', 'มองกล้อง แล้วกะพริบตา 1 ครั้งค่ะ');
   try { await openCam(); } catch (e) { screen('ลงเวลาทำงาน', el('div', 'ck-err', 'เปิดกล้องไม่ได้: ' + (e.name || '') + ' ' + String(e.message || e).slice(0, 80)), btn('เลือกชื่อเอง', 'big', () => pickName('เลือกชื่อเอง ไม่มีกล้อง')), btn('กลับ', 'ghost', purpose ? closeCheckin : home)); return; }
-  const t0 = Date.now(); let open = 0, blink = false, yawMin = 9, yawMax = -9, votes = {}, seen = 0;
+  const t0 = Date.now(); let open = 0, blink = false, yawMin = 9, yawMax = -9, votes = {}, seen = 0, earMax = 0, cx0 = null, moved = 0, bestD = {};
   while (my === run && Date.now() - t0 < SCAN_MS) {
     const r = await detect().catch(() => null);
     if (my !== run) return;
     if (!r) { $('ckMsg').textContent = 'ยังไม่เห็นหน้า ขยับเข้ามาใกล้อีกนิดค่ะ'; $('ckRing').className = 'ck-ring'; await sleep(150); continue; }
     seen++;
     const lm = r.landmarks, e = (ear(lm.getLeftEye()) + ear(lm.getRightEye())) / 2;
-    if (e > 0.25) open++; if (open > 2 && e < 0.2) blink = true;
+    // กะพริบตา: เทียบกับตาตอนลืมของคนนั้นเอง (ตาเล็ก/ใส่แว่นก็จับได้)
+    earMax = Math.max(earMax, e); if (e > earMax * 0.85) open++; if (open > 2 && e < earMax * 0.68) blink = true;
     const box = r.detection.box, nose = lm.positions[30], yaw = (nose.x - (box.x + box.width / 2)) / box.width;
     yawMin = Math.min(yawMin, yaw); yawMax = Math.max(yawMax, yaw);
-    const live = blink || yawMax - yawMin > 0.14;
+    const cx = box.x + box.width / 2; if (cx0 == null) cx0 = cx; moved = Math.max(moved, Math.abs(cx - cx0) / box.width);
+    const live = blink || yawMax - yawMin > 0.1 || moved > 0.12;
     const m = bestMatch(r.descriptor);
-    if (m) votes[m.id] = (votes[m.id] || 0) + 1;
+    if (m) { votes[m.id] = (votes[m.id] || 0) + 1; if (!bestD[m.id] || m.d < bestD[m.id].d) bestD[m.id] = { d: m.d, desc: Array.from(r.descriptor) }; }
     const top = Object.entries(votes).sort((a, b) => b[1] - a[1])[0];
     $('ckRing').className = 'ck-ring ' + (m ? 'ok' : 'seen');
     $('ckMsg').textContent = !m ? (seen > 12 ? 'ยังจำหน้าไม่ได้ ลองถอดหมวก/แว่นดำ หรือหันเข้าหาแสงค่ะ' : 'กำลังจดจำใบหน้า…') : live ? 'จำได้แล้วค่ะ' : 'กะพริบตา 1 ครั้ง หรือหันหน้าซ้าย-ขวานิดหนึ่งค่ะ';
-    if (top && top[1] >= 3 && live) { const selfie = grab(); stopCam(); return done(empOf(top[0]) || { id: top[0], name: faces.find((f) => f.id === top[0]).name, pos: '' }, selfie, 'สแกนหน้า'); }
+    if (top && top[1] >= 3 && live) { const selfie = grab(); stopCam(); learnMore(top[0], bestD[top[0]]); return done(empOf(top[0]) || { id: top[0], name: faces.find((f) => f.id === top[0]).name, pos: '' }, selfie, 'สแกนหน้า'); }
     await sleep(60);
   }
   if (my !== run) return;
@@ -167,6 +175,14 @@ async function scan() {
   pickName('เลือกชื่อเอง สแกนหน้าไม่ผ่าน');
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// จำหน้าเพิ่มเอง: สแกนผ่านแต่ยังห่างพอสมควร (แสง/มุม/ทรงผมเปลี่ยน) → เก็บแบบหน้าเพิ่มให้คนนั้น (ตัวเลข 128 ค่า ไม่ใช่รูป · คนที่ยินยอมไว้แล้วเท่านั้น)
+function learnMore(id, b) {
+  const f = faces.find((x) => String(x.id) === String(id));
+  if (!f || !b || b.d < 0.3) return;
+  const keep = f.d.length >= 8 ? [...f.d.slice(0, 3), ...f.d.slice(-4)] : f.d.slice();
+  f.d = [...keep, new Float32Array(b.desc)];
+  learnPost({ action: 'face_save', empId: f.id, name: f.name, descriptors: f.d.map((v) => Array.from(v)), consent: true, device: 'น้องมีไฟ (จำเพิ่มอัตโนมัติ)' }).catch(() => {});
+}
 function grab(w = 360) {
   const v = $('ckVideo'); if (!v.videoWidth) return '';
   const h = Math.round(v.videoHeight * w / v.videoWidth), c = document.createElement('canvas'); c.width = w; c.height = h;

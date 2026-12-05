@@ -1,7 +1,7 @@
 // น้องมีไฟ — มาสคอต 3D สร้างด้วยโค้ดทั้งตัว (three.js) ไม่ต้องใช้ไฟล์โมเดล
 import * as THREE from 'three';
-import { Marbles } from './marbles.js?v=12051300';
-import { addGirlLook, faceTick } from './girl.js?v=12051300';
+import { Marbles } from './marbles.js?v=12051330';
+import { addGirlLook, faceTick } from './girl.js?v=12051330';
 
 export class Mascot {
   constructor(container) {
